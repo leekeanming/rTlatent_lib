@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Latent Library Demo</title>
+  </head>
+  <body>
+    <h1>Latent Library (TF-IDF Search)</h1>
+    <p>Upload a text file and search it!</p>
+    
+    <input type="file" id="fileInput" multiple accept=".txt" />
+    <br/><br/>
+    <input type="text" id="queryInput" placeholder="Enter search query" />
+    <button id="searchBtn">Search</button>
+    <p id="result"></p>
+
+    <script type="module">
+      // Import the wasm module. The exact path may vary by setup.
+      import init, { query_similarity } from './pkg/latent_lib.js';
+
+      let docs = []; 
+
+      function readFileAsText(file) {
+        return new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ""));
+          r.onerror = reject;
+          r.readAsText(file);
+        });
+      }
+
+      async function run() {
+        // Initialize the wasm module
+        await init();
+        
+        const fileInput = document.getElementById("fileInput");
+        const queryInput = document.getElementById("queryInput");
+        const searchBtn = document.getElementById("searchBtn");
+        const resultEl = document.getElementById("result");
+        
+        // allow selecting multiple files
+        fileInput.addEventListener("change", async (e) => {
+          const files = Array.from(e.target.files || []);
+          if (!files.length) return;
+
+          // Read ALL files
+          docs = await Promise.all(
+            files.map(async (f) => ({ name: f.name, text: await readFileAsText(f) }))
+          );
+
+          resultEl.textContent = `Loaded ${docs.length} file(s): ${docs.map(d => d.name).join(", ")}`;
+
+          // Clear input so selecting same files again still triggers change
+          fileInput.value = "";
+        });
+
+        searchBtn.onclick = () => {
+          const query = queryInput.value.trim();
+          if (!docs.length) {
+            alert("Please upload .txt files first.");
+            return;
+          }
+          if (!query) {
+            alert("Enter a search query.");
+            return;
+          }
+
+          // Score EVERY doc
+          const ranked = docs
+            .map(d => ({ name: d.name, score: query_similarity(d.text, query) }))
+            .sort((a, b) => b.score - a.score);
+
+          // Render ALL results
+          resultEl.innerHTML = ranked
+            .map((r, i) => `${i + 1}. ${r.name} — <b>${r.score.toFixed(3)}</b>`)
+            .join("<br/>");
+        };
+      }
+
+      run();
+    </script>
+
+    <script type="module" src="./LL.js"></script>
+  </body>
+</html>
